@@ -1,4 +1,4 @@
-"""通用 Webhook 通知：Server酱 / PushPlus / Bark / Telegram / 企业微信 / 自定义 JSON。
+"""通用 Webhook 通知：Server酱 / PushPlus / Bark / Telegram / 企业微信 / 钉钉 / 自定义 JSON。
 
 给 GitHub Actions、无桌面服务器这类没有系统通知的场景用。
 """
@@ -39,6 +39,8 @@ class WebhookProvider(BaseProvider):
             return "telegram"
         if "qyapi.weixin.qq.com" in url:
             return "wecom"
+        if "oapi.dingtalk.com" in url:
+            return "dingtalk"
         return "json"
 
     def available(self) -> bool:
@@ -93,6 +95,10 @@ class WebhookProvider(BaseProvider):
                     body["chat_id"] = chat_id
                 return self._post(urllib.parse.urlunparse(parsed._replace(query="")), body)
             if self.kind == "wecom":
+                return self._post(
+                    self.url, {"msgtype": "text", "text": {"content": f"{title}\n{text}"}}
+                )
+            if self.kind == "dingtalk":
                 return self._post(
                     self.url, {"msgtype": "text", "text": {"content": f"{title}\n{text}"}}
                 )

@@ -11,8 +11,9 @@ __pycache__/
 build/
 dist/
 *.egg-info/
+.security/
 
-# 敏感配置与运行状态（切勿提交）
+# 敏感配置与运行状态
 config.env
 settings.json
 state.json

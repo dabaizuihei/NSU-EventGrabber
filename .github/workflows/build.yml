@@ -9,8 +9,8 @@ permissions:
   contents: write
 
 env:
-  APP_VERSION: "v1.1.0"
-  RELEASE_TAG: ${{ github.ref_type == 'tag' && github.ref_name || 'v1.1.0' }}
+  APP_VERSION: "v1.1.1"
+  RELEASE_TAG: ${{ github.ref_type == 'tag' && github.ref_name || 'v1.1.1' }}
 
 jobs:
   test:

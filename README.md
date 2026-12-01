@@ -59,7 +59,7 @@ Windows 用 `.venv\Scripts\activate` 激活。
 | Windows | Windows 10/11 Toast                                  | 系统自带 PowerShell  |
 | macOS   | 通知中心                                                 | 系统自带 `osascript` |
 | Linux   | `notify-send`，缺失时用 `zenity`                          | 发行版自带            |
-| Webhook | Server酱 / PushPlus / Bark / Telegram / 企微 / 自定义 JSON | 标准库              |
+| Webhook | Server酱 / PushPlus / Bark / Telegram / 企微 / 钉钉 / 自定义 JSON | 标准库              |
 
 Webhook 类型选「自动识别」即可。常用地址：
 
@@ -68,6 +68,7 @@ Webhook 类型选「自动识别」即可。常用地址：
 - Bark：`https://api.day.app/<key>`
 - Telegram：`https://api.telegram.org/bot<token>/sendMessage?chat_id=<chat_id>`
 - 企业微信机器人：`https://qyapi.weixin.qq.com/cgi-bin/webhook/send?key=<key>`
+- 钉钉机器人：`https://oapi.dingtalk.com/robot/v1/send?access_token=<token>`
 
 ## 项目结构
 

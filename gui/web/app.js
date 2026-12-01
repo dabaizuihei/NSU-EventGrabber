@@ -42,7 +42,7 @@
 
   const displayVersion = (value) => {
     const text = String(value || "").trim().replace(/^v/i, "");
-    return text ? `v${text}` : "v1.1.0";
+    return text ? `v${text}` : "v1.1.1";
   };
 
   // ---------------------------------------------------------------- 主题
