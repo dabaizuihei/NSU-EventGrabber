@@ -253,13 +253,12 @@ def scan_once(cfg: Config, client, notifier, state, *, notify_auth_failure: bool
         #   只告诉上层扫描失败是因为未登录，由界面决定是否弹登录窗。
         # - 已登录但 token 失效：保留原有日志和外部通知（邮件/IM）。
         if getattr(client.auth, "access_token", ""):
-            log.error("登录保活失败：Token失效")
+            log.error("登录已失效，请重新登录")
             result.error = "登录态失效"
             if notify_auth_failure:
                 notifier.send(
                     "[NSU-EventGrabber] 登录态失效",
-                    "access token 已失效，监控已暂停。\n"
-                    "请打开客户端，点「登录」重新登录。",
+                    "登录已失效，请重新登录",
                 )
         else:
             result.error = "未登录"
@@ -378,11 +377,11 @@ def scan_once(cfg: Config, client, notifier, state, *, notify_auth_failure: bool
                     if aid not in state.registered_ids:
                         state.registered_ids.append(aid)
                     state.mark_ever_registered([aid])
-                    reg_results.append((title, "已自动报名"))
-                    log.info("自动报名成功：%s", title)
+                    reg_results.append((title, "已报名"))
+                    log.info("报名成功：%s", title)
                 else:
                     reg_results.append((title, f"报名失败：{message}"))
-                    log.warning("自动报名失败：%s，%s", title, message)
+                    log.warning("报名失败：%s，%s", title, message)
 
         state.quota[aid] = quota
         if is_new:
@@ -428,6 +427,67 @@ def scan_once(cfg: Config, client, notifier, state, *, notify_auth_failure: bool
     return result
 
 
+def _build_sections(
+    new_activities,
+    reg_results,
+    releases,
+    upcoming,
+    blocked_new_ids,
+    full_new_ids,
+    upcoming_days: int,
+):
+    """把各类事件拆成独立段：返回 [(headline, body, is_error)]。
+
+    headline 不含程序名前缀；body 只含该段正文，不含 headline，
+    这样分段通知时 title 与正文不会重复出现同一句 headline。
+    """
+    blocked_new_ids = blocked_new_ids or set()
+    full_new_ids = full_new_ids or set()
+    sections: list[tuple[str, str, bool]] = []
+
+    if new_activities:
+        blocks: list[str] = []
+        for idx, record in enumerate(new_activities, 1):
+            title = activity_title(record)
+            aid = activity_id(record)
+            start = first(record, TIME_KEYS_START)
+            end = first(record, TIME_KEYS_END)
+            lines = [f"{idx}. **{title}**"]
+            if start or end:
+                lines.append(f"   时间 {fmt_dt(start)} ~ {fmt_dt(end)}")
+            lines.append(f"   报名 {quota_text(record)}")
+            if aid in blocked_new_ids:
+                lines.append("   [屏蔽词] 未报名")
+            if aid in full_new_ids:
+                lines.append("   [已满额] 未报名")
+            blocks.append("\n".join(lines))
+        sections.append((f"发现{len(new_activities)}个新活动", "\n\n".join(blocks), False))
+
+    if reg_results:
+        blocks = [
+            f"- {'[OK]' if message == '已报名' else '[FAIL]'} {title}：{message}"
+            for title, message in reg_results
+        ]
+        is_error = any("报名失败" in message for _, message in reg_results)
+        sections.append(("报名结果", "\n\n".join(blocks), is_error))
+
+    if releases:
+        sections.append(
+            ("名额释放", "\n\n".join(f"- {item}" for item in releases), False)
+        )
+
+    if upcoming:
+        sections.append(
+            (
+                f"{upcoming_days}天内即将参加",
+                "\n\n".join(f"- {item}" for item in upcoming),
+                False,
+            )
+        )
+
+    return sections
+
+
 def build_message(
     new_activities,
     reg_results,
@@ -437,52 +497,62 @@ def build_message(
     full_new_ids=None,
     upcoming_days: int = 3,
 ):
-    blocked_new_ids = blocked_new_ids or set()
-    full_new_ids = full_new_ids or set()
-    parts: list[str] = []
-    if new_activities:
-        parts.append(f"**发现 {len(new_activities)} 个新活动**")
-        for idx, record in enumerate(new_activities, 1):
-            title = activity_title(record)
-            aid = activity_id(record)
-            start = first(record, TIME_KEYS_START)
-            end = first(record, TIME_KEYS_END)
-            reg_end = first(record, REG_END_KEYS)
-            lines = [f"{idx}. **{title}**"]
-            if start or end:
-                lines.append(f"   时间 {fmt_dt(start)} ~ {fmt_dt(end)}")
-            if reg_end:
-                lines.append(f"   报名截止 {fmt_dt(reg_end)}")
-            lines.append(f"   报名 {quota_text(record)}")
-            if aid in blocked_new_ids:
-                lines.append("   [屏蔽词] 命中屏蔽词，未自动报名（如需参加请手动报名）")
-            if aid in full_new_ids:
-                lines.append("   [已满额] 已满额，暂未报名（释放名额将自动提醒）")
-            parts.append("\n".join(lines))
-
-    if reg_results:
-        parts.append("**报名结果**")
-        for title, message in reg_results:
-            icon = "[OK]" if message == "已自动报名" else "[FAIL]"
-            parts.append(f"- {icon} {title}：{message}")
-
-    if releases:
-        parts.append("**名额释放提醒**")
-        parts.extend(f"- {item}" for item in releases)
-
-    if upcoming:
-        parts.append(f"**即将参加（{upcoming_days} 天内）**")
-        parts.extend(f"- {item}" for item in upcoming)
-
-    if not parts:
-        parts.append("（本轮无内容）")
+    """外部通知（桌面/Webhook）：组合成一条消息。"""
+    sections = _build_sections(
+        new_activities,
+        reg_results,
+        releases,
+        upcoming,
+        blocked_new_ids,
+        full_new_ids,
+        upcoming_days,
+    )
+    # 组合时第一段不带小标题，其余段小标题与正文用单换行衔接；
+    # 单段输出保持原样，不影响此前各类别文案。
+    multi_section = len(sections) >= 2
+    chunks: list[str] = []
+    for idx, (section_head, body, _is_error) in enumerate(sections):
+        if multi_section and idx > 0:
+            chunks.append(f"**{section_head}**\n{body}")
+        else:
+            chunks.append(body)
+    content = "\n\n".join(chunks) if chunks else "（本轮无内容）"
 
     if new_activities:
-        headline = f"[NSU-EventGrabber] 发现 {len(new_activities)} 个新活动"
+        headline = f"[NSU-EventGrabber] 发现{len(new_activities)}个新活动"
     elif releases:
-        headline = "[NSU-EventGrabber] 名额释放了"
+        headline = "[NSU-EventGrabber] 名额释放"
     elif reg_results:
         headline = "[NSU-EventGrabber] 报名结果"
     else:
-        headline = "[NSU-EventGrabber] 即将参加提醒"
-    return headline, "\n\n".join(parts)
+        headline = f"[NSU-EventGrabber] {upcoming_days}天内即将参加"
+    return headline, content
+
+
+def build_messages(
+    new_activities,
+    reg_results,
+    releases,
+    upcoming,
+    blocked_new_ids=None,
+    full_new_ids=None,
+    upcoming_days: int = 3,
+):
+    """应用内通知：每类事件单独一条，返回 [(title, content, is_error)]。
+
+    title 即该段 headline（带程序名前缀，前端 toast 会去掉前缀），
+    content 不含 headline，避免标题与正文重复。
+    """
+    sections = _build_sections(
+        new_activities,
+        reg_results,
+        releases,
+        upcoming,
+        blocked_new_ids,
+        full_new_ids,
+        upcoming_days,
+    )
+    return [
+        (f"[NSU-EventGrabber] {section_head}", body, is_error)
+        for section_head, body, is_error in sections
+    ]

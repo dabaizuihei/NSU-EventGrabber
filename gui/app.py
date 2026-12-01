@@ -22,7 +22,7 @@ from client import NsuClient
 from config import Config, load_config, save_settings
 from login_webview import login_with_webview, purge_login_cache, terminate_login_child
 from notify import Notifier
-from scanner import activity_title, activity_view, scan_once
+from scanner import activity_title, activity_view, build_messages, scan_once
 from single_instance import SingleInstance
 from state import State
 from tray import TrayController
@@ -386,11 +386,11 @@ class Controller:
             if available:
                 self.push_log(
                     "INFO",
-                    "发现新版本，可在「设置 → 关于」查看 Release 页面",
+                    "有新版本可用，可在「设置→关于」查看更新",
                 )
                 self._push_notification(
                     "[NSU-EventGrabber] 发现新版本",
-                    "有新版本可用，可在「设置 → 关于」查看 Release 页面。",
+                    "有新版本可用，可在「设置→关于」查看更新",
                 )
         except Exception as exc:
             with self._lock:
@@ -495,13 +495,13 @@ class Controller:
                     self._auth_notified = True
                     self._push_notification(
                         "登录态失效",
-                        "请在界面上重新登录；登录后监控会自动恢复。",
+                        "登录已失效，请重新登录",
                         is_error=True,
                     )
                 elif result.error == "未登录":
                     self._push_notification(
                         "扫描失败：未登录",
-                        "请先在客户端完成登录。",
+                        "请先在客户端完成登录",
                         is_error=True,
                     )
                 # 无论从未登录还是登录过期，只要开启了自动重登就弹登录窗。
@@ -511,9 +511,19 @@ class Controller:
             else:
                 self._auth_notified = False
                 for record in result.new_activities:
-                    self.push_log("INFO", f"扫描到新活动：{activity_title(record)}")
-            if result.title and result.changed:
-                self._push_notification(result.title, result.content, result.notify_error)
+                    self.push_log("INFO", f"发现新活动：{activity_title(record)}")
+            if result.changed:
+                # 应用内通知按事件分段，每类单独一条；外部通知仍用组合消息。
+                for note_title, note_content, note_error in build_messages(
+                    result.new_activities,
+                    result.reg_results,
+                    result.releases,
+                    result.upcoming,
+                    result.blocked_ids,
+                    result.full_ids,
+                    self.cfg.upcoming_days,
+                ):
+                    self._push_notification(note_title, note_content, note_error)
             self.runtime.state.save()
             self._refresh_gui()
             return {

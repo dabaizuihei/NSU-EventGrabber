@@ -66,7 +66,7 @@ class PendingRegistrationTest(unittest.TestCase):
 
             self.assertEqual(client.register_calls, ["future-1"])
             self.assertEqual(state.pending_registration_ids, [])
-            self.assertEqual(second.reg_results, [("未来开放活动", "已自动报名")])
+            self.assertEqual(second.reg_results, [("未来开放活动", "已报名")])
 
             scan_once(cfg, client, notifier, state)
             self.assertEqual(client.register_calls, ["future-1"])
