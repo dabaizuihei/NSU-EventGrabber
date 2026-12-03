@@ -8,6 +8,7 @@ import importlib.util
 import logging
 import os
 import shutil
+import subprocess
 import sys
 import threading
 import time
@@ -22,7 +23,15 @@ from client import NsuClient
 from config import Config, load_config, save_settings
 from login_webview import login_with_webview, purge_login_cache, terminate_login_child
 from notify import Notifier
-from scanner import activity_title, activity_view, build_messages, scan_once
+from scanner import (
+    activity_id,
+    activity_title,
+    activity_view,
+    build_message,
+    build_messages,
+    build_signin_url,
+    scan_once,
+)
 from single_instance import SingleInstance
 from state import State
 from tray import TrayController
@@ -522,6 +531,7 @@ class Controller:
                     result.blocked_ids,
                     result.full_ids,
                     self.cfg.upcoming_days,
+                    signin_entries=result.signin_entries,
                 ):
                     self._push_notification(note_title, note_content, note_error)
             self.runtime.state.save()
@@ -906,6 +916,52 @@ class Api:
 
     def open_url(self, url=""):
         return self.ctrl.open_external(url)
+
+    def signin_link(self, activity_id=""):
+        if not activity_id:
+            return {"ok": False, "message": "活动 ID 为空"}
+        url = build_signin_url(self.ctrl.cfg, activity_id)
+        if not url:
+            return {"ok": False, "message": "签到链接生成失败，请检查 collegeCode 配置"}
+        return {"ok": True, "url": url}
+
+    def copy_to_clipboard(self, text=""):
+        """跨平台剪贴板写入：macOS 用 pbcopy，Windows 用 clip，Linux 用 xsel/xclip。"""
+        text = str(text or "")
+        if not text:
+            return {"ok": False, "message": "内容为空"}
+        try:
+            if sys.platform == "darwin":
+                proc = subprocess.run(
+                    ["pbcopy"], input=text.encode("utf-8"), capture_output=True, timeout=5
+                )
+            elif sys.platform.startswith("win"):
+                proc = subprocess.run(
+                    ["clip"], input=text.encode("utf-16-le"), capture_output=True, timeout=5
+                )
+            else:
+                # Linux 优先 xsel，退化 xclip
+                cmd = None
+                for candidate in (["xsel", "--clipboard", "--input"], ["xclip", "-selection", "clipboard"]):
+                    try:
+                        subprocess.run(
+                            candidate[:1], capture_output=True, timeout=2
+                        )
+                        cmd = candidate
+                        break
+                    except (FileNotFoundError, subprocess.SubprocessError):
+                        continue
+                if not cmd:
+                    return {"ok": False, "message": "Linux 未安装 xsel/xclip，无法复制到剪贴板"}
+                proc = subprocess.run(
+                    cmd, input=text.encode("utf-8"), capture_output=True, timeout=5
+                )
+            if proc.returncode == 0:
+                return {"ok": True, "message": "已复制到剪贴板"}
+            return {"ok": False, "message": f"剪贴板写入失败 (exit={proc.returncode})"}
+        except Exception as exc:  # noqa: BLE001
+            log.warning("复制到剪贴板失败：%s", exc)
+            return {"ok": False, "message": str(exc)}
 
     def check_update(self, force=True):
         return self.ctrl.check_update(force=bool(force))

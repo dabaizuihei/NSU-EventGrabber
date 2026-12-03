@@ -32,6 +32,13 @@
       .replace(/"/g, "&quot;")
       .replace(/'/g, "&#39;");
 
+  // 先 HTML 转义，再把纯文本 URL 替换成可点击的超链接
+  const linkify = (text) =>
+    esc(text).replace(
+      /(https?:\/\/[^\s<>"]+)/g,
+      (url) => `<a href="${url}" target="_blank" rel="noopener noreferrer">${url}</a>`
+    );
+
   const pad = (n) => String(n).padStart(2, "0");
 
   const clock = (ts) => {
@@ -42,7 +49,7 @@
 
   const displayVersion = (value) => {
     const text = String(value || "").trim().replace(/^v/i, "");
-    return text ? `v${text}` : "v1.1.1";
+    return text ? `v${text}` : "v1.2.0";
   };
 
   // ---------------------------------------------------------------- 主题
@@ -197,8 +204,15 @@
       const registerText = esc(a.register_start || "待公布");
       let action = "";
       if (a.registered) {
+        const now = new Date();
+        const activityStart = a.activity_start && a.activity_start !== "待公布"
+          ? Date.parse(`2024-${a.activity_start}T00:00:00`) || 0
+          : 0;
+        if (activityStart && activityStart <= now.getTime()) {
+          action += `<button class="btn ghost small" data-signin="${esc(a.id)}">签到</button>`;
+        }
         if (a.register_id) {
-          action = `<button class="btn ghost small" data-cancel="${esc(a.id)}" ${
+          action += `<button class="btn ghost small" data-cancel="${esc(a.id)}" ${
             a.can_cancel ? "" : 'disabled title="平台未开放取消"'
           }>取消</button>`;
         }
@@ -242,7 +256,7 @@
         const time = new Date(l.time * 1000);
         return `<div class="log-line${cls}"><span class="log-time">${pad(time.getHours())}:${pad(
           time.getMinutes()
-        )}:${pad(time.getSeconds())}</span>${esc(l.message)}</div>`;
+        )}:${pad(time.getSeconds())}</span>${linkify(l.message)}</div>`;
       })
       .join("");
     if (nearBottom) box.scrollTop = box.scrollHeight;
@@ -492,6 +506,8 @@
     switchSettingsTab("signup");
     $("setScanInterval").value = cfg.scan_interval ?? 300;
     $("setAutoRegister").checked = !!cfg.auto_register;
+    $("setAutoSignin").checked = cfg.auto_signin !== false;
+    $("setCollegeCode").value = cfg.college_code ?? "";
     $("setAutoMonitor").checked = !!cfg.auto_monitor;
     $("setCloseToTray").checked = cfg.close_to_tray !== false;
     $("setAutoCheckUpdate").checked = cfg.auto_check_update !== false;
@@ -616,6 +632,24 @@
     });
 
     $("activityBody").addEventListener("click", async (e) => {
+      const signinBtn = e.target.closest("[data-signin]");
+      if (signinBtn) {
+        const id = signinBtn.dataset.signin;
+        const bridge = api();
+        if (!bridge) return;
+        const urlResult = await bridge.signin_link(id);
+        if (!urlResult || !urlResult.ok || !urlResult.url) {
+          toast("签到", (urlResult && urlResult.message) || "签到链接生成失败", true);
+          return;
+        }
+        const copyResult = await bridge.copy_to_clipboard(urlResult.url);
+        if (copyResult && copyResult.ok) {
+          toast("签到链接已复制", urlResult.url, false);
+        } else {
+          toast("复制失败", (copyResult && copyResult.message) || "请手动复制", true);
+        }
+        return;
+      }
       const registerBtn = e.target.closest("[data-register]");
       if (registerBtn) {
         const id = registerBtn.dataset.register;
@@ -703,6 +737,8 @@
       const patch = {
         SCAN_INTERVAL_SECONDS: Number($("setScanInterval").value) || 300,
         AUTO_REGISTER: $("setAutoRegister").checked,
+        AUTO_SIGNIN: $("setAutoSignin").checked,
+        NSU_COLLEGE_CODE: $("setCollegeCode").value.trim(),
         AUTO_MONITOR: $("setAutoMonitor").checked,
         CLOSE_TO_TRAY: $("setCloseToTray").checked,
         AUTO_CHECK_UPDATE: $("setAutoCheckUpdate").checked,

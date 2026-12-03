@@ -31,6 +31,7 @@ class ScanResult:
     reg_results: list[tuple[str, str]] = field(default_factory=list)
     releases: list[str] = field(default_factory=list)
     upcoming: list[str] = field(default_factory=list)
+    signin_entries: list[tuple[str, str]] = field(default_factory=list)
     blocked_ids: set[str] = field(default_factory=set)
     full_ids: set[str] = field(default_factory=set)
     baseline: bool = False
@@ -176,6 +177,24 @@ def is_past_register(record: dict) -> bool:
     return dt.datetime.now() > end
 
 
+def build_signin_url(cfg, info_id: str) -> str:
+    """根据 infoId 和 collegeCode 生成活动签到链接。
+
+    URL 规则：
+    https://study.nsu.edu.cn/qualityActive/activeSignIn
+      ?infoId={infoId}&collegeCode={collegeCode}&signCode={infoId}{collegeCode}1
+
+    collegeCode 缺失时返回空字符串，上层应跳过签到推送。
+    """
+    college_code = (getattr(cfg, "college_code", "") or "").strip()
+    info_id = str(info_id or "").strip()
+    if not college_code or not info_id:
+        return ""
+    sign_code = info_id + college_code + "1"
+    base = (getattr(cfg, "base_url", "") or "").rstrip("/")
+    return f"{base}/qualityActive/activeSignIn?infoId={info_id}&collegeCode={college_code}&signCode={sign_code}"
+
+
 # ---------------------------------------------------------------- 展示
 def render_summary(records: list[dict], cfg: Config) -> str:
     upcoming = [r for r in records if not is_past_register(r)]
@@ -304,6 +323,7 @@ def scan_once(cfg: Config, client, notifier, state, *, notify_auth_failure: bool
     releases: list[str] = []
     reg_results: list[tuple[str, str]] = []
     upcoming: list[str] = []
+    signin_entries: list[tuple[str, str]] = []
 
     for record in records:
         aid = activity_id(record)
@@ -323,9 +343,9 @@ def scan_once(cfg: Config, client, notifier, state, *, notify_auth_failure: bool
         if quota_released:
             releases.append(f"{title}（{prev_quota} -> {quota}）")
 
-        if status == STATUS_REGISTERED:
+        if status in (STATUS_APPROVING, STATUS_REGISTERED):
             start = parse_dt(first(record, TIME_KEYS_START))
-            # 0 天表示关闭“即将参加”提醒，不能落到“start == now”这种偶然命中。
+            # 0 天表示关闭"即将参加"提醒，不能落到"start == now"这种偶然命中。
             if (
                 cfg.upcoming_days > 0
                 and start
@@ -335,6 +355,21 @@ def scan_once(cfg: Config, client, notifier, state, *, notify_auth_failure: bool
             state.mark_ever_registered([aid])
             if aid not in state.registered_ids:
                 state.registered_ids.append(aid)
+
+            # 自动推送签到链接：已报名 + 活动已开始 + 未推送过。
+            if (
+                cfg.auto_signin
+                and aid not in state.sent_signin_ids
+                and start
+                and start <= now
+            ):
+                url = build_signin_url(cfg, aid)
+                if url:
+                    signin_entries.append((title, url))
+                    state.mark_sent_signin([aid])
+                    log.info("%s：%s", title, url)
+                else:
+                    log.warning("签到链接生成失败（college_code 为空？）：%s", title)
 
         blocked = matches_blocklist(title, cfg.block_re)
         keyword_ok = passes_keywords(title, cfg.keyword_include, cfg.keyword_exclude)
@@ -392,15 +427,22 @@ def scan_once(cfg: Config, client, notifier, state, *, notify_auth_failure: bool
     state.pending_registration_ids = [
         aid for aid in state.pending_registration_ids if aid in alive_ids
     ]
+    state.sent_signin_ids = [
+        aid for aid in state.sent_signin_ids if aid in alive_ids
+    ]
 
     today = now.strftime("%Y-%m-%d")
     need_upcoming_notice = bool(upcoming) and state.last_upcoming_date != today
-    changed = bool(new_activities or releases or reg_results or need_upcoming_notice)
+    changed = bool(
+        new_activities or releases or reg_results
+        or need_upcoming_notice or signin_entries
+    )
 
     result.new_activities = new_activities
     result.reg_results = reg_results
     result.releases = releases
     result.upcoming = upcoming
+    result.signin_entries = signin_entries
     result.blocked_ids = blocked_new_ids
     result.full_ids = full_new_ids
     result.changed = changed
@@ -419,6 +461,7 @@ def scan_once(cfg: Config, client, notifier, state, *, notify_auth_failure: bool
         blocked_new_ids,
         full_new_ids,
         cfg.upcoming_days,
+        signin_entries=signin_entries,
     )
     notifier.send(result.title, result.content)
     if need_upcoming_notice:
@@ -435,6 +478,7 @@ def _build_sections(
     blocked_new_ids,
     full_new_ids,
     upcoming_days: int,
+    signin_entries=None,
 ):
     """把各类事件拆成独立段：返回 [(headline, body, is_error)]。
 
@@ -476,6 +520,13 @@ def _build_sections(
             ("名额释放", "\n\n".join(f"- {item}" for item in releases), False)
         )
 
+    if signin_entries:
+        blocks = [
+            f"- **{title}** 可签到"
+            for title, _url in signin_entries
+        ]
+        sections.append(("活动签到", "\n\n".join(blocks), False))
+
     if upcoming:
         sections.append(
             (
@@ -496,6 +547,7 @@ def build_message(
     blocked_new_ids=None,
     full_new_ids=None,
     upcoming_days: int = 3,
+    signin_entries=None,
 ):
     """外部通知（桌面/Webhook）：组合成一条消息。"""
     sections = _build_sections(
@@ -506,6 +558,7 @@ def build_message(
         blocked_new_ids,
         full_new_ids,
         upcoming_days,
+        signin_entries=signin_entries,
     )
     # 组合时第一段不带小标题，其余段小标题与正文用单换行衔接；
     # 单段输出保持原样，不影响此前各类别文案。
@@ -518,7 +571,9 @@ def build_message(
             chunks.append(body)
     content = "\n\n".join(chunks) if chunks else "（本轮无内容）"
 
-    if new_activities:
+    if signin_entries and not new_activities and not reg_results and not releases:
+        headline = f"[NSU-EventGrabber] {len(signin_entries)}个活动可签到"
+    elif new_activities:
         headline = f"[NSU-EventGrabber] 发现{len(new_activities)}个新活动"
     elif releases:
         headline = "[NSU-EventGrabber] 名额释放"
@@ -537,6 +592,7 @@ def build_messages(
     blocked_new_ids=None,
     full_new_ids=None,
     upcoming_days: int = 3,
+    signin_entries=None,
 ):
     """应用内通知：每类事件单独一条，返回 [(title, content, is_error)]。
 
@@ -551,6 +607,7 @@ def build_messages(
         blocked_new_ids,
         full_new_ids,
         upcoming_days,
+        signin_entries=signin_entries,
     )
     return [
         (f"[NSU-EventGrabber] {section_head}", body, is_error)

@@ -18,12 +18,15 @@ DEFAULT_SETTINGS_FILE = "settings.json"
 DEFAULT_TENANT_ID = ""
 DEFAULT_TENANT_NAME = ""
 DEFAULT_BLOCKLIST = r"仅限.*报名|工作人员|参赛人员"
+DEFAULT_COLLEGE_CODE = "1891357079404257281"
 
 KNOWN_KEYS = {
     "NSU_BASE_URL",
     "NSU_TENANT_ID",
     "NSU_TENANT_NAME",
     "NSU_USERNAME",
+    "NSU_COLLEGE_CODE",
+    "AUTO_SIGNIN",
     "NOTIFY_PROVIDERS",
     "WEBHOOK_URL",
     "WEBHOOK_KIND",
@@ -59,6 +62,8 @@ SETTINGS_KEYS = {
     "CLOSE_TO_TRAY",
     "AUTO_CHECK_UPDATE",
     "THEME",
+    "NSU_COLLEGE_CODE",
+    "AUTO_SIGNIN",
 }
 
 
@@ -103,6 +108,7 @@ class Config:
     tenant_id: str = DEFAULT_TENANT_ID
     tenant_name: str = DEFAULT_TENANT_NAME
     username: str = ""
+    college_code: str = DEFAULT_COLLEGE_CODE
 
     notify_providers: tuple[str, ...] = ("desktop",)
     webhook_url: str = ""
@@ -127,6 +133,7 @@ class Config:
     hide_past_registered: bool = True
     close_to_tray: bool = True
     auto_check_update: bool = True
+    auto_signin: bool = True
     theme: str = "system"
 
     block_re: re.Pattern = field(init=False, repr=False)
@@ -149,8 +156,10 @@ class Config:
             "base_url": self.base_url,
             "tenant_id": self.tenant_id,
             "username": self.username,
+            "college_code": self.college_code,
             "scan_interval": self.scan_interval,
             "auto_register": self.auto_register,
+            "auto_signin": self.auto_signin,
             "blocklist": self.blocklist_pattern,
             "keyword_include": self.keyword_include,
             "keyword_exclude": self.keyword_exclude,
@@ -217,6 +226,7 @@ def load_config(config_path: str | Path | None = None, data_dir: str | None = No
         tenant_id=(get("NSU_TENANT_ID") or "").strip(),
         tenant_name=(get("NSU_TENANT_NAME") or "").strip(),
         username=get("NSU_USERNAME"),
+        college_code=(get("NSU_COLLEGE_CODE", DEFAULT_COLLEGE_CODE) or DEFAULT_COLLEGE_CODE).strip(),
         notify_providers=providers,
         webhook_url=get("WEBHOOK_URL"),
         webhook_kind=get("WEBHOOK_KIND", "auto").lower() or "auto",
@@ -242,6 +252,7 @@ def load_config(config_path: str | Path | None = None, data_dir: str | None = No
         hide_past_registered=_truthy(get("HIDE_PAST_REGISTERED"), True),
         close_to_tray=_truthy(get("CLOSE_TO_TRAY"), True),
         auto_check_update=_truthy(get("AUTO_CHECK_UPDATE"), True),
+        auto_signin=_truthy(get("AUTO_SIGNIN"), True),
         theme=_theme_mode(get("THEME")),
     )
 
@@ -265,6 +276,7 @@ def _validate_regex(value: str, label: str) -> None:
 _SETTING_CASTERS = {
     "SCAN_INTERVAL_SECONDS": lambda v: max(30, int(v)),
     "AUTO_REGISTER": bool,
+    "AUTO_SIGNIN": bool,
     "REGISTER_BLOCKLIST": lambda v: str(v or ""),
     "KEYWORD_INCLUDE": str,
     "KEYWORD_EXCLUDE": str,
@@ -281,11 +293,13 @@ _SETTING_CASTERS = {
     "CLOSE_TO_TRAY": bool,
     "AUTO_CHECK_UPDATE": bool,
     "THEME": _theme_mode,
+    "NSU_COLLEGE_CODE": str,
 }
 
 _SETTING_ATTRS = {
     "SCAN_INTERVAL_SECONDS": "scan_interval",
     "AUTO_REGISTER": "auto_register",
+    "AUTO_SIGNIN": "auto_signin",
     "REGISTER_BLOCKLIST": "blocklist_pattern",
     "KEYWORD_INCLUDE": "keyword_include",
     "KEYWORD_EXCLUDE": "keyword_exclude",
@@ -299,6 +313,7 @@ _SETTING_ATTRS = {
     "CLOSE_TO_TRAY": "close_to_tray",
     "AUTO_CHECK_UPDATE": "auto_check_update",
     "THEME": "theme",
+    "NSU_COLLEGE_CODE": "college_code",
 }
 
 

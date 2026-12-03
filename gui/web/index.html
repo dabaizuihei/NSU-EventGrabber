@@ -119,9 +119,17 @@
               <label>参加提醒（天）</label>
               <input type="number" id="setUpcoming" min="0" step="1" />
             </div>
-            <div class="field-row">
+            <div class="field-row full">
               <label>自动报名</label>
               <label class="switch"><input type="checkbox" id="setAutoRegister" /><span></span></label>
+            </div>
+            <div class="field-row full">
+              <label>活动开始自动推送签到链接</label>
+              <label class="switch"><input type="checkbox" id="setAutoSignin" /><span></span></label>
+            </div>
+            <div class="field-row full">
+              <label>学院编码（collegeCode）</label>
+              <input type="text" id="setCollegeCode" placeholder="例如 1891357079404257281" />
             </div>
             <div class="field-row">
               <label>自动重登</label>
@@ -205,7 +213,7 @@
             <div class="about-meta-item"><span>许可证</span><a href="https://github.com/dabaizuihei/NSU-EventGrabber/blob/main/LICENSE" target="_blank" rel="noreferrer">MIT License</a></div>
           </div>
           <div class="about-update">
-            <div class="about-version"><span>版本</span><b id="aboutVersion">v1.1.1</b></div>
+            <div class="about-version"><span>版本</span><b id="aboutVersion">v1.2.0</b></div>
             <span class="update-badge hidden" id="updateBadge"></span>
             <button class="btn ghost small" id="btnCheckUpdate">检查更新</button>
             <div class="about-update-text" id="updateState">尚未检查更新</div>
