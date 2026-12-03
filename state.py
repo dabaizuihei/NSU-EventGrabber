@@ -7,7 +7,7 @@ from pathlib import Path
 
 log = logging.getLogger("nsu.state")
 
-SCHEMA_VERSION = 3
+SCHEMA_VERSION = 4
 
 
 class State:
@@ -20,6 +20,7 @@ class State:
     - quota: {id: "已报/上限"} 快照，用于识别名额释放
     - last_upcoming_date: 上次发送"即将参加"提醒的日期
     - pending_registration_ids: 已发现但还没到报名时间的活动，开放后补报
+    - sent_signin_ids: 已推送过签到链接的活动 ID
     - initialized: 是否已建立首次运行基线
     """
 
@@ -31,6 +32,7 @@ class State:
         self.quota: dict[str, str] = {}
         self.last_upcoming_date = ""
         self.pending_registration_ids: list[str] = []
+        self.sent_signin_ids: list[str] = []
         self.initialized = False
         self._load()
 
@@ -45,6 +47,7 @@ class State:
             self.quota = dict(data.get("quota") or {})
             self.last_upcoming_date = data.get("last_upcoming_date") or ""
             self.pending_registration_ids = list(data.get("pending_registration_ids") or [])
+            self.sent_signin_ids = list(data.get("sent_signin_ids") or [])
             self.initialized = bool(data.get("initialized"))
         except (json.JSONDecodeError, OSError) as exc:
             log.warning("状态读取失败，重新开始：%s", exc)
@@ -59,6 +62,7 @@ class State:
             "quota": self.quota,
             "last_upcoming_date": self.last_upcoming_date,
             "pending_registration_ids": self.pending_registration_ids[-3000:],
+            "sent_signin_ids": self.sent_signin_ids[-3000:],
             "initialized": self.initialized,
         }
         tmp = self.path.with_suffix(".tmp")
@@ -85,3 +89,8 @@ class State:
         self.pending_registration_ids = [
             i for i in self.pending_registration_ids if i not in pending
         ]
+
+    def mark_sent_signin(self, ids: list[str]) -> None:
+        for i in ids:
+            if i not in self.sent_signin_ids:
+                self.sent_signin_ids.append(i)
