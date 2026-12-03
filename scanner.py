@@ -519,8 +519,8 @@ def _build_sections(
 
     if signin_entries:
         blocks = [
-            f"- **{title}** 可签到"
-            for title, _url in signin_entries
+            f"- **{title}** 可签到 {url}"
+            for title, url in signin_entries
         ]
         sections.append(("活动签到", "\n\n".join(blocks), False))
 
