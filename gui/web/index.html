@@ -3,6 +3,9 @@
 <head>
   <meta charset="utf-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <meta http-equiv="Cache-Control" content="no-cache, no-store, must-revalidate" />
+  <meta http-equiv="Pragma" content="no-cache" />
+  <meta http-equiv="Expires" content="0" />
   <title>NSU-EventGrabber</title>
   <link rel="icon" href="NSU-EventGrabber.png" />
   <link rel="stylesheet" href="style.css" />
@@ -120,16 +123,16 @@
               <input type="number" id="setUpcoming" min="0" step="1" />
             </div>
             <div class="field-row full">
+              <label>学院编码（collegeCode）</label>
+              <input type="text" id="setCollegeCode" placeholder="无特殊情况请不要更改" />
+            </div>
+            <div class="field-row">
               <label>自动报名</label>
               <label class="switch"><input type="checkbox" id="setAutoRegister" /><span></span></label>
             </div>
-            <div class="field-row full">
+            <div class="field-row">
               <label>活动开始自动推送签到链接</label>
               <label class="switch"><input type="checkbox" id="setAutoSignin" /><span></span></label>
-            </div>
-            <div class="field-row full">
-              <label>学院编码（collegeCode）</label>
-              <input type="text" id="setCollegeCode" placeholder="例如 1891357079404257281" />
             </div>
             <div class="field-row">
               <label>自动重登</label>

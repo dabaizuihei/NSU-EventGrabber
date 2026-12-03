@@ -13,6 +13,18 @@ ROOT = Path.cwd()
 IS_WINDOWS = sys.platform.startswith("win")
 ICON_DIR = ROOT / "packaging"
 
+# 版本号：优先从 version.py 读取，退回到 package 元数据。
+_VERSION = "v1.0.3"
+try:
+    _nsu_version = ROOT / "version.py"
+    for _line in _nsu_version.read_text(encoding="utf-8").splitlines():
+        _line = _line.strip()
+        if _line.startswith("APP_VERSION"):
+            _VERSION = _line.split("=", 1)[1].strip().strip("'\"")
+            break
+except Exception:
+    pass
+
 # pywebview 的平台后端、WebView2 DLL、JS 资源都由它自己的 hook 收集。
 webview_datas, webview_binaries, webview_hidden = collect_all("webview")
 pystray_datas, pystray_binaries, pystray_hidden = collect_all("pystray")
@@ -163,8 +175,8 @@ else:
             info_plist={
                 "CFBundleDisplayName": "NSU-EventGrabber",
                 "CFBundleName": "NSU-EventGrabber",
-                "CFBundleShortVersionString": "v1.0.3",
-                "CFBundleVersion": "v1.0.3",
+                "CFBundleShortVersionString": _VERSION,
+                "CFBundleVersion": _VERSION,
                 "NSHighResolutionCapable": True,
             },
         )

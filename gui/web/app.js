@@ -151,7 +151,7 @@
     const hidden = Number(state.hidden_count || 0);
     $("activityHint").textContent = state.initialized
       ? `${state.activities.length} 个活动${hidden ? ` · 已隐藏 ${hidden} 个` : ""} · 每 ${state.config.scan_interval} 秒扫描`
-      : "首次扫描会建立基线，不会误报存量活动";
+      : "";
     const stats = state.stats || {};
     $("statUnreg").textContent = stats.unregistered ?? 0;
     $("statReg").textContent = stats.registered ?? 0;

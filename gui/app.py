@@ -1083,6 +1083,24 @@ def run_gui(config_path: Optional[str] = None, data_dir: Optional[str] = None) -
     controller = None
     try:
         import webview  # type: ignore
+        import bottle  # pywebview 底层用 BottleServer，它内部调 bottle.static_file()
+        # bottle.static_file() 会自动生成 ETag/Last-Modified 并处理 If-None-Match → 304，
+        # WKWebView 命中 304 就复用旧缓存。这里直接覆盖成"每次 200 + no-store"版本。
+        def _no_cache_static_file(filename, root, *a, **kw):
+            import os, mimetypes
+            path = os.path.join(root, filename) if not os.path.isabs(filename) else filename
+            if not os.path.isfile(path):
+                bottle.response.status = 404
+                return "Not Found"
+            mt, _ = mimetypes.guess_type(path)
+            bottle.response.content_type = mt or "application/octet-stream"
+            bottle.response.headers["Cache-Control"] = "no-store, no-cache, must-revalidate"
+            bottle.response.headers["Pragma"] = "no-cache"
+            bottle.response.headers["Expires"] = "0"
+            with open(path, "rb") as f:
+                return f.read()
+
+        bottle.static_file = _no_cache_static_file
 
         controller = Controller(config_path=config_path, data_dir=data_dir)
         try:
@@ -1150,6 +1168,33 @@ def run_gui(config_path: Optional[str] = None, data_dir: Optional[str] = None) -
 
         webview_cache = Path(controller.cfg.data_dir) / "webview"
         webview_cache.mkdir(parents=True, exist_ok=True)
+
+        # pywebview 底层的浏览器内核（WKWebView / WebView2 / WebKitGtk）有自己的
+        # 持久化缓存，即使 resource 哈希目录变了，旧 app.js 也可能被原样复用。
+        # 启动前清理一次核心缓存目录，确保升级后界面一定跟上最新代码。
+        try:
+            if sys.platform == "darwin":
+                wk_cache = Path.home() / "Library" / "WebKit" / "cn.nsu.eventgrabber"
+                if wk_cache.exists():
+                    shutil.rmtree(wk_cache, ignore_errors=True)
+                    log.info("已清理 WKWebView 缓存")
+            elif sys.platform.startswith("win"):
+                wv2_cache = (
+                    Path.home()
+                    / "AppData"
+                    / "Local"
+                    / "Microsoft"
+                    / "EdgeWebView"
+                    / "Default"
+                )
+                if wv2_cache.exists():
+                    shutil.rmtree(wv2_cache, ignore_errors=True)
+            elif sys.platform.startswith("linux"):
+                webkit_cache = Path.home() / ".cache" / "NSU-EventGrabber"
+                if webkit_cache.exists():
+                    shutil.rmtree(webkit_cache, ignore_errors=True)
+        except Exception as exc:
+            log.warning("清理 WebView 缓存失败：%s", exc)
 
         # 固定 WebView 的 UserData 目录，避免 pywebview 在 Windows 上使用
         # 会被回收的临时目录导致 WebView2 初始化卡住；同时保留登录 Cookie。

@@ -296,7 +296,8 @@ tbody tr:hover { background: #fafcfd; }
 .col-quota { width: 100px; }
 .col-reg { width: 120px; }
 .col-end { width: 96px; }
-.col-action { width: 84px; text-align: right; }
+.col-action { width: 170px; text-align: right; white-space: nowrap; word-break: keep-all; }
+.col-action .btn + .btn { margin-left: 8px; }
 
 .row-meta {
   display: none;
